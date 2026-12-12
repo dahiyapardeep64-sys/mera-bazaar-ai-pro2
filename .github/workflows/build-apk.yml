@@ -14,13 +14,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Pre-installed Android SDK
+        run: |
+          if [ -z "$ANDROID_HOME" ] && [ -d "/usr/local/lib/android/sdk" ]; then
+            echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+            export ANDROID_HOME="/usr/local/lib/android/sdk"
+          fi
+          echo "Using ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER=$(find "$ANDROID_HOME" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Extract ZIP and Build Native Android APK
         run: |
@@ -40,7 +49,7 @@ jobs:
           fi
 
           if [ -z "$GRADLE_ROOT" ]; then
-            echo "ERROR: Android Gradle project files nahi mili."
+            echo "ERROR: Android project files ya .zip file nahi mili. Pehle Code tab mein .zip upload karein."
             exit 1
           fi
 
@@ -54,9 +63,23 @@ jobs:
 
           if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --stacktrace
           else
-            gradle assembleDebug --no-daemon
+            WRAPPER_PROPS=$(find . -name "gradle-wrapper.properties" | head -n 1)
+            GRADLE_VER=""
+            if [ -n "$WRAPPER_PROPS" ]; then
+              GRADLE_VER=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' "$WRAPPER_PROPS" | head -n 1 | sed 's/gradle-//')
+            fi
+            if [ -n "$GRADLE_VER" ]; then
+              echo "Installing exact Gradle $GRADLE_VER..."
+              curl -sL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
+              unzip -q /tmp/gradle.zip -d /tmp/gradle_dist
+              GRADLE_BIN=$(find /tmp/gradle_dist -name "gradle" -type f | head -n 1)
+              chmod +x "$GRADLE_BIN"
+              "$GRADLE_BIN" assembleDebug --no-daemon --stacktrace
+            else
+              gradle assembleDebug --no-daemon --stacktrace
+            fi
           fi
 
           APK_FILE=$(find . -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
