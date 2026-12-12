@@ -60,23 +60,25 @@ jobs:
             echo "sdk.dir=$ANDROID_HOME" > local.properties
           fi
 
-          STORE_PASS=$(grep -Eo 'storePassword[[:space:]]*=?[[:space:]]*["'\''][^"'\'']+["'\'']' app/build.gradle* 2>/dev/null | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
-          KEY_ALIAS=$(grep -Eo 'keyAlias[[:space:]]*=?[[:space:]]*["'\''][^"'\'']+["'\'']' app/build.gradle* 2>/dev/null | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
-          KEY_PASS=$(grep -Eo 'keyPassword[[:space:]]*=?[[:space:]]*["'\''][^"'\'']+["'\'']' app/build.gradle* 2>/dev/null | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
-          STORE_PASS=${STORE_PASS:-android}
-          KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}
-          KEY_PASS=${KEY_PASS:-android}
-
-          if [ ! -f "debug.keystore" ]; then
-            keytool -genkeypair -noprompt -keystore debug.keystore -storepass "$STORE_PASS" -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
-          if [ -d "app" ] && [ ! -f "app/debug.keystore" ]; then
+          rm -f debug.keystore app/debug.keystore
+          keytool -genkeypair -noprompt \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          if [ -d "app" ]; then
             cp debug.keystore app/debug.keystore
           fi
 
+          SIGN_ARGS="-Pandroid.injected.signing.store.file=$PWD/debug.keystore -Pandroid.injected.signing.store.password=android -Pandroid.injected.signing.key.alias=androiddebugkey -Pandroid.injected.signing.key.password=android"
+
           if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug $SIGN_ARGS --no-daemon
           else
             WRAPPER_PROPS=$(find . -name "gradle-wrapper.properties" | head -n 1)
             GRADLE_VER=""
@@ -89,9 +91,9 @@ jobs:
               unzip -q /tmp/gradle.zip -d /tmp/gradle_dist
               GRADLE_BIN=$(find /tmp/gradle_dist -name "gradle" -type f | head -n 1)
               chmod +x "$GRADLE_BIN"
-              "$GRADLE_BIN" assembleDebug --no-daemon
+              "$GRADLE_BIN" assembleDebug $SIGN_ARGS --no-daemon
             else
-              gradle assembleDebug --no-daemon
+              gradle assembleDebug $SIGN_ARGS --no-daemon
             fi
           fi
 
