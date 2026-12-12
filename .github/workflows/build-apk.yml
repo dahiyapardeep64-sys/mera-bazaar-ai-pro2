@@ -25,7 +25,6 @@ jobs:
             echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
             export ANDROID_HOME="/usr/local/lib/android/sdk"
           fi
-          echo "Using ANDROID_HOME=$ANDROID_HOME"
           SDKMANAGER=$(find "$ANDROID_HOME" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
           if [ -n "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
@@ -49,7 +48,7 @@ jobs:
           fi
 
           if [ -z "$GRADLE_ROOT" ]; then
-            echo "ERROR: Android project files ya .zip file nahi mili. Pehle Code tab mein .zip upload karein."
+            echo "ERROR: Android project files ya .zip file nahi mili."
             exit 1
           fi
 
@@ -61,9 +60,23 @@ jobs:
             echo "sdk.dir=$ANDROID_HOME" > local.properties
           fi
 
+          STORE_PASS=$(grep -Eo 'storePassword[[:space:]]*=?[[:space:]]*["'\''][^"'\'']+["'\'']' app/build.gradle* 2>/dev/null | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
+          KEY_ALIAS=$(grep -Eo 'keyAlias[[:space:]]*=?[[:space:]]*["'\''][^"'\'']+["'\'']' app/build.gradle* 2>/dev/null | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
+          KEY_PASS=$(grep -Eo 'keyPassword[[:space:]]*=?[[:space:]]*["'\''][^"'\'']+["'\'']' app/build.gradle* 2>/dev/null | head -n 1 | sed -E 's/.*["'\'']([^"'\'']+)["'\''].*/\1/')
+          STORE_PASS=${STORE_PASS:-android}
+          KEY_ALIAS=${KEY_ALIAS:-androiddebugkey}
+          KEY_PASS=${KEY_PASS:-android}
+
+          if [ ! -f "debug.keystore" ]; then
+            keytool -genkeypair -noprompt -keystore debug.keystore -storepass "$STORE_PASS" -alias "$KEY_ALIAS" -keypass "$KEY_PASS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          if [ -d "app" ] && [ ! -f "app/debug.keystore" ]; then
+            cp debug.keystore app/debug.keystore
+          fi
+
           if [ -f "./gradlew" ] && [ -f "./gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon --stacktrace
+            ./gradlew assembleDebug --no-daemon
           else
             WRAPPER_PROPS=$(find . -name "gradle-wrapper.properties" | head -n 1)
             GRADLE_VER=""
@@ -76,9 +89,9 @@ jobs:
               unzip -q /tmp/gradle.zip -d /tmp/gradle_dist
               GRADLE_BIN=$(find /tmp/gradle_dist -name "gradle" -type f | head -n 1)
               chmod +x "$GRADLE_BIN"
-              "$GRADLE_BIN" assembleDebug --no-daemon --stacktrace
+              "$GRADLE_BIN" assembleDebug --no-daemon
             else
-              gradle assembleDebug --no-daemon --stacktrace
+              gradle assembleDebug --no-daemon
             fi
           fi
 
